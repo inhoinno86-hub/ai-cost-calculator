@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://inhoinno86-hub.github.io/ai-cost-calculator/sitemap.xml

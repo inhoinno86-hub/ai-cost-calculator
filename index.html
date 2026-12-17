@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Cost &amp; Context Budget Calculator — 토큰·API 비용 계산 + 프롬프트 압축기</title>
+<meta name="description" content="이번 달 예산 안에서 이 프롬프트를 몇 번 돌릴 수 있는지 바로 계산하고, 규칙 기반 프롬프트 압축 전/후 비용 차액을 숫자로 보여주는 무료 도구. 입력 텍스트는 브라우저 밖으로 나가지 않습니다.">
+<link rel="canonical" href="https://inhoinno86-hub.github.io/ai-cost-calculator/">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:title" content="AI Cost &amp; Context Budget Calculator">
+<meta property="og:description" content="토큰·API 비용 계산 + 프롬프트 압축기. 예산으로 가능한 호출 수와 압축 절감액을 한 화면에서.">
+<meta property="og:image" content="https://inhoinno86-hub.github.io/ai-cost-calculator/assets/og.png">
+<meta property="og:url" content="https://inhoinno86-hub.github.io/ai-cost-calculator/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="AI Cost &amp; Context Budget Calculator">
+<meta name="twitter:description" content="토큰·API 비용 계산 + 프롬프트 압축기.">
+<meta name="twitter:image" content="https://inhoinno86-hub.github.io/ai-cost-calculator/assets/og.png">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"AI Cost & Context Budget Calculator","applicationCategory":"DeveloperApplication","operatingSystem":"Any (web browser)","offers":{"@type":"Offer","price":"0","priceCurrency":"USD","description":"Free tier; optional Pro license via Gumroad"}}
+</script>
+<style>body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}noscript{display:block;padding:1rem}</style>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<header class="site-header">
+  <div>
+    <h1>AI Cost &amp; Context Budget Calculator</h1>
+    <p class="tagline" data-i18n="tagline">이번 달 예산 안에서 이 프롬프트를 몇 번 돌릴 수 있나 — 압축 전/후 비용 차액까지 한 화면에서.</p>
+  </div>
+  <div class="header-actions">
+    <button type="button" id="lang-toggle" aria-label="Language / 언어">EN</button>
+    <button type="button" id="theme-toggle" aria-label="테마 전환">◐</button>
+    <span id="pro-badge" class="badge" hidden>PRO</span>
+  </div>
+</header>
+
+<main class="layout">
+  <section class="panel" aria-labelledby="calc-heading">
+    <h2 id="calc-heading" data-i18n="calc">비용 계산</h2>
+    <p class="notice" data-i18n="estimateNotice">토큰 수는 추정 모드입니다 (영문 약 4자/토큰, 한글 약 1.5자/토큰, 코드 약 3자/토큰). 정확한 값은 토크나이저가 필요합니다.</p>
+
+    <label for="prompt" data-i18n="prompt">프롬프트</label>
+    <textarea id="prompt" rows="8" placeholder="비용을 계산할 프롬프트를 붙여넣으세요. 입력 텍스트는 브라우저 밖으로 나가지 않습니다."></textarea>
+    <p class="hint"><span data-i18n="estTokens">추정 토큰</span>: <strong id="prompt-tokens">0</strong></p>
+
+    <div id="batch-box">
+      <label for="batch" data-i18n="batch">일괄 입력 (Pro, 한 줄에 하나)</label>
+      <textarea id="batch" rows="4" disabled></textarea>
+      <p class="hint" id="batch-result"></p>
+    </div>
+
+    <div class="grid2">
+      <div>
+        <label for="output-tokens" data-i18n="outputTokens">예상 출력 토큰</label>
+        <input id="output-tokens" type="number" min="0" value="500">
+      </div>
+      <div>
+        <label for="calls" data-i18n="calls">호출 횟수</label>
+        <input id="calls" type="number" min="0" value="1000">
+      </div>
+      <div>
+        <label for="budget" data-i18n="budget">월 예산 (USD)</label>
+        <input id="budget" type="number" min="0" step="any" value="50">
+      </div>
+      <div>
+        <label for="days" data-i18n="days">기간 (일)</label>
+        <input id="days" type="number" min="1" value="30">
+      </div>
+      <div>
+        <label for="cache-rate" data-i18n="cacheRate">캐시 히트율 (%)</label>
+        <input id="cache-rate" type="number" min="0" max="100" value="0">
+      </div>
+      <div>
+        <label for="krw-rate" data-i18n="krwRate">환율 (KRW/USD, 선택)</label>
+        <input id="krw-rate" type="number" min="0" step="any" placeholder="비우면 USD만">
+      </div>
+    </div>
+
+    <div class="grid2">
+      <div>
+        <label for="model-1" data-i18n="model1">모델 1</label>
+        <select id="model-1"></select>
+      </div>
+      <div>
+        <label for="model-2" data-i18n="model2">모델 2 (Pro 비교)</label>
+        <select id="model-2" disabled></select>
+      </div>
+      <div>
+        <label for="model-3" data-i18n="model3">모델 3 (Pro 비교)</label>
+        <select id="model-3" disabled></select>
+      </div>
+    </div>
+    <p class="hint" id="models-meta"></p>
+
+    <div id="results" aria-live="polite"></div>
+
+    <div class="row">
+      <button type="button" id="export-csv" disabled>CSV 내보내기 (Pro)</button>
+      <button type="button" id="export-md" disabled>Markdown 내보내기 (Pro)</button>
+    </div>
+
+    <h3 data-i18n="presets">프리셋</h3>
+    <div class="row">
+      <label for="preset-name" class="sr-only">프리셋 이름</label>
+      <input id="preset-name" type="text" placeholder="프리셋 이름">
+      <button type="button" id="preset-save">저장</button>
+      <label for="preset-list" class="sr-only">저장된 프리셋</label>
+      <select id="preset-list"></select>
+      <button type="button" id="preset-load">불러오기</button>
+    </div>
+    <p class="hint" id="preset-hint"></p>
+
+    <div id="price-editor-box">
+      <h3 data-i18n="priceEdit">가격표 편집·가져오기 (Pro, JSON)</h3>
+      <label for="price-json" class="sr-only">가격표 JSON</label>
+      <textarea id="price-json" rows="5" disabled></textarea>
+      <button type="button" id="price-apply" disabled>가격표 적용</button>
+      <p class="hint" id="price-hint"></p>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="compress-heading">
+    <h2 id="compress-heading" data-i18n="compress">프롬프트 압축 (규칙 기반)</h2>
+    <p class="notice" data-i18n="compressNotice">원문 의미를 바꾸는 요약은 하지 않습니다. 중복 공백·상투구·반복 줄 같은 결정적 변환만 합니다.</p>
+    <fieldset>
+      <legend data-i18n="compressOptions">압축 옵션</legend>
+      <label><input type="checkbox" class="compress-opt" value="filler" checked> 상투적 지시문 제거</label>
+      <label><input type="checkbox" class="compress-opt" value="bullets" checked> 목록 불릿 통일</label>
+      <label><input type="checkbox" class="compress-opt" value="dedupeLines" checked> 반복 줄 1개만 유지</label>
+      <label><input type="checkbox" class="compress-opt" value="sentenceEndings" checked> 문장 종결 중복 제거</label>
+      <label><input type="checkbox" class="compress-opt" value="whitespace" checked> 중복 공백·빈 줄 정리</label>
+    </fieldset>
+    <button type="button" id="compress-run">압축 미리보기</button>
+    <div id="compress-result" aria-live="polite"></div>
+    <label for="compress-output" data-i18n="compressOutput">압축 결과</label>
+    <textarea id="compress-output" rows="8" readonly></textarea>
+    <div class="row">
+      <button type="button" id="compress-copy" disabled>결과 복사 (Pro)</button>
+      <button type="button" id="compress-diff" disabled>diff 보기 (Pro)</button>
+    </div>
+    <pre id="diff-view" hidden></pre>
+
+    <h2 data-i18n="pro">Pro</h2>
+    <p id="license-status" aria-live="polite"></p>
+    <label for="license-key" data-i18n="licenseKey">Gumroad 라이선스 키</label>
+    <div class="row">
+      <input id="license-key" type="text" autocomplete="off" placeholder="XXXXXXXX-XXXXXXXX-XXXXXXXX-XXXXXXXX">
+      <button type="button" id="license-activate">활성화</button>
+      <button type="button" id="license-clear">해제</button>
+    </div>
+    <p class="hint" id="pro-hint"></p>
+  </section>
+</main>
+
+<footer>
+  <p>입력 텍스트는 브라우저 밖으로 나가지 않습니다. 네트워크 요청은 라이선스 확인(Gumroad)과 가격표(models.json) 로드뿐입니다. 가격표 출처와 확인일은 모델 선택 아래에 표시됩니다.</p>
+  <p class="footer-links"><a href="legal/PRIVACY.md">개인정보 처리방침</a> · <a href="legal/TERMS.md">이용약관</a></p>
+</footer>
+<noscript>이 도구는 JavaScript가 필요합니다.</noscript>
+<script type="module" src="assets/app.js"></script>
+</body>
+</html>
